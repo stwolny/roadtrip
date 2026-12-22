@@ -7,7 +7,7 @@ Mobile-first, light/dark-theme encrypted itinerary PWA. The app reads and stores
 1. Keep `seed.js` on your local computer only. It contains private booking information and is excluded by `.gitignore`; never commit or push it.
 2. In a terminal inside this folder run `python -m http.server 8000` and open `http://localhost:8000` (not a `file://` URL).
 3. Enter a unique password with at least 16 characters and choose **Create encrypted itinerary**. This loads the local seed, encrypts the complete trip object, and downloads `vault.json`.
-4. Unlock the vault, choose **Edit data** to open the separate editing view, edit the complete trip object in the JSON editor, then choose **Validate, encrypt & download**. The browser downloads encrypted JSON; copy it to this folder as `vault.json`.
+4. Unlock the vault, choose **Edit data**, and edit the trip JSON. **Save on this device** keeps the changes locally; **Reset to original** restores the last decrypted vault. **Encrypt & download vault** creates an encrypted, incremented revision to copy here as `vault.json`.
 5. Commit and push the PWA files and encrypted `vault.json`, but not `seed.js`:
 
 ```sh
@@ -33,15 +33,18 @@ The workflow publishes only `index.html`, `style.css`, `app.js`, `sw.js`, `manif
 ## Security and offline limitations
 
 - PBKDF2-HMAC-SHA256 (600,000 iterations, random 16-byte salt) derives a key; AES-256-GCM with a fresh 12-byte IV encrypts the entire trip object. The password is not stored.
+- After the first successful unlock, the encrypted vault, original decrypted data, and local working copy are stored in this browser's `localStorage`. The decrypted itinerary is plaintext at rest and is accessible to anyone using this browser profile and same-origin scripts. Locking does not erase the local copy; clear this site's browser storage to remove it.
+- The app opens the saved working copy without asking for the password again. Saving edits locally persists them across reloads. **Reset to original** discards local edits and restores the last decrypted vault; loading a different published revision requires its password and confirms before replacing local edits.
+- Encrypted vaults carry a `revision` separate from the encryption-format `version`. The app detects changed published vaults by revision and fingerprint. If a locally exported revision is later published, the app recognizes it and advances the original-data baseline while preserving any subsequent local edits.
 - The plaintext seed exists only on your local computer. Do not publish it. The service worker does not cache it.
 - Encrypted `vault.json` is publicly downloadable and can be attacked by offline password guessing. Use a strong, unique password. There is no server-side authentication or password recovery.
-- The app does not automatically write edits to disk. Copy the downloaded encrypted `vault.json` into the repository before committing. Keep a separate backup and store the password in a password manager.
+- Local changes are stored only in this browser profile until exported. Copy the downloaded encrypted `vault.json` into the repository before committing. Keep a separate backup and store the password in a password manager.
 - The service worker caches the app shell and encrypted vault. Offline operation depends on browser cache retention and is not guaranteed indefinitely, especially on mobile.
 - When unlocked, private details are present in browser memory and visible on screen.
 
 ## Test checklist
 
-- Create a vault locally, reload, unlock, swipe or tap through the daily pivot, verify only the stay for that night is shown, edit JSON in its separate view, encrypt/download, replace `vault.json`, reload and verify all collections and nested fields remain intact. Prices, sources, and unresolved items should not appear in the trip view.
+- Create a vault locally, unlock once, reload and verify the saved itinerary opens without a password. Edit JSON, save locally, reload, and confirm the edits persist; reset to original and confirm they revert. Export an encrypted revision, publish it, and verify another browser profile detects it and requires the password before loading it. Prices, sources, and unresolved items should not appear in the trip view.
 - Invalid JSON and an unsupported data shape are rejected without downloading a vault.
 - Wrong password fails; plaintext booking information does not appear in `vault.json`.
 - iOS Safari and Android Chrome: install, unlock, switch system theme, and test offline after an online visit.

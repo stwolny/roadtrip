@@ -6,8 +6,17 @@ $('create').hidden = !localSeedCreation;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const ITER = 600000;
+const LOCAL_STATE_KEY = 'road-trip-vault-state';
 let vault = null;
+let vaultFingerprint = null;
+let pendingVault = null;
+let pendingVaultFingerprint = null;
 let data = null;
+let originalData = null;
+let localModified = false;
+let localVaultRevision = 1;
+let localExportFingerprint = null;
+let localExportData = null;
 let password = null;
 let dirty = false;
 let activeDayIndex = 0;
@@ -28,7 +37,7 @@ async function derive(passphrase, salt) {
     );
 }
 
-async function encrypt(value, passphrase) {
+async function encrypt(value, passphrase, revision) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await derive(passphrase, salt);
@@ -39,6 +48,8 @@ async function encrypt(value, passphrase) {
     ));
     return {
         version: 1,
+        revision,
+        updatedAt: new Date().toISOString(),
         kdf: 'PBKDF2-SHA256',
         iterations: ITER,
         cipher: 'AES-256-GCM',
@@ -50,7 +61,8 @@ async function encrypt(value, passphrase) {
 
 async function decrypt(value, passphrase) {
     if (!isRecord(value) || value.version !== 1 || value.iterations !== ITER ||
-        value.kdf !== 'PBKDF2-SHA256' || value.cipher !== 'AES-256-GCM') {
+        value.kdf !== 'PBKDF2-SHA256' || value.cipher !== 'AES-256-GCM' ||
+        (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 1))) {
         throw Error('Unsupported or invalid vault');
     }
     const salt = un64(value.salt);
@@ -61,6 +73,15 @@ async function decrypt(value, passphrase) {
         await derive(passphrase, salt),
         un64(value.ciphertext)
     )));
+}
+
+function getVaultRevision(value) {
+    return Number.isSafeInteger(value?.revision) && value.revision > 0 ? value.revision : 1;
+}
+
+async function fingerprintVault(value) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify(value))));
+    return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function validateTrip(value) {
@@ -84,6 +105,57 @@ function validateTrip(value) {
     return value;
 }
 
+function readLocalState() {
+    const stored = localStorage.getItem(LOCAL_STATE_KEY);
+    if (!stored) return null;
+    const state = JSON.parse(stored);
+    if (!isRecord(state) || state.cacheVersion !== 1 || !isRecord(state.vault) ||
+        typeof state.vaultFingerprint !== 'string' || typeof state.modified !== 'boolean') {
+        throw Error('Saved itinerary has an unsupported local format.');
+    }
+    validateTrip(state.originalData);
+    validateTrip(state.data);
+    if (state.localExportData !== null) validateTrip(state.localExportData);
+    return state;
+}
+
+function persistLocalState() {
+    if (!vault || !vaultFingerprint || !originalData || !data) {
+        throw Error('There is no decrypted itinerary to save locally.');
+    }
+    localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({
+        cacheVersion: 1,
+        vault,
+        vaultFingerprint,
+        originalData,
+        data,
+        modified: localModified,
+        localVaultRevision,
+        localExportFingerprint,
+        localExportData
+    }));
+    $('cacheNotice').textContent = localModified
+        ? 'Local changes are saved. Decrypted trip details are stored unencrypted in this browser profile.'
+        : 'Decrypted trip details are stored unencrypted in this browser profile.';
+    $('cacheNotice').hidden = false;
+    $('resetLocal').hidden = !localModified;
+}
+
+function restoreLocalState(state) {
+    vault = state.vault;
+    vaultFingerprint = state.vaultFingerprint;
+    originalData = validateTrip(state.originalData);
+    data = validateTrip(state.data);
+    localModified = state.modified;
+    localVaultRevision = Math.max(getVaultRevision(vault), Number.isSafeInteger(state.localVaultRevision)
+        ? state.localVaultRevision
+        : getVaultRevision(vault));
+    localExportFingerprint = typeof state.localExportFingerprint === 'string'
+        ? state.localExportFingerprint
+        : null;
+    localExportData = state.localExportData ? validateTrip(state.localExportData) : null;
+}
+
 function download(value) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
     const anchor = document.createElement('a');
@@ -95,7 +167,7 @@ function download(value) {
 
 function changed() {
     dirty = true;
-    $('saveStatus').textContent = 'Unsaved changes. Encrypt and download before closing.';
+    $('saveStatus').textContent = 'Unsaved editor changes. Save them on this device before leaving.';
 }
 
 function displayValue(value) {
@@ -359,6 +431,8 @@ function setView(view) {
     $('openEditor').hidden = view !== 'trip';
     $('backToTrip').hidden = view !== 'editor';
     $('lock').hidden = false;
+    $('exportPasswordField').hidden = view !== 'editor' || Boolean(password);
+    $('resetLocal').hidden = view !== 'editor' || !localModified;
 }
 
 function render() {
@@ -371,9 +445,50 @@ function render() {
     setView(activeView);
 }
 
+function showCacheError(error) {
+    $('cacheNotice').textContent = `Could not save decrypted trip data locally: ${error.message}`;
+    $('cacheNotice').hidden = false;
+}
+
+function showVaultUpdate(value, fingerprint) {
+    pendingVault = value;
+    pendingVaultFingerprint = fingerprint;
+    $('updateMessage').textContent = `Vault revision ${getVaultRevision(value)} is available. Your saved local changes are preserved until you load it.`;
+    $('updateNotice').hidden = false;
+    $('updatePasswordForm').hidden = true;
+    $('updatePassword').value = '';
+}
+
+function activateDecryptedVault(nextVault, fingerprint, passphrase, trip) {
+    vault = nextVault;
+    vaultFingerprint = fingerprint;
+    originalData = structuredClone(trip);
+    data = structuredClone(trip);
+    localModified = false;
+    localVaultRevision = getVaultRevision(nextVault);
+    localExportFingerprint = null;
+    localExportData = null;
+    password = passphrase;
+    dirty = false;
+    activeView = 'trip';
+    render();
+    try {
+        persistLocalState();
+    } catch (error) {
+        showCacheError(error);
+    }
+}
+
+async function applyDecryptedVault(nextVault, fingerprint, passphrase) {
+    const trip = validateTrip(await decrypt(nextVault, passphrase));
+    activateDecryptedVault(nextVault, fingerprint, passphrase, trip);
+}
+
 function lock() {
     if (dirty && !confirm('Discard unsaved edits?')) return;
     data = null;
+    originalData = null;
+    localExportData = null;
     password = null;
     dirty = false;
     activeView = 'trip';
@@ -391,6 +506,7 @@ function lock() {
     $('dayEvents').replaceChildren();
     $('daySummary').replaceChildren();
     $('tripData').value = '';
+    $('exportPassword').value = '';
     $('saveStatus').textContent = '';
     activeDayIndex = 0;
     $('status').textContent = 'Locked. Enter your password.';
@@ -417,14 +533,25 @@ $('create').addEventListener('click', async () => {
     try {
         const { tripSeed } = await import('./seed.js');
         const initialData = validateTrip(structuredClone(tripSeed));
-        const encryptedVault = await encrypt(initialData, passphrase);
-        download(encryptedVault);
-        data = initialData;
-        password = passphrase;
+        const encryptedVault = await encrypt(initialData, passphrase, 1);
         vault = encryptedVault;
+        vaultFingerprint = await fingerprintVault(encryptedVault);
+        originalData = structuredClone(initialData);
+        download(encryptedVault);
+        data = structuredClone(initialData);
+        localModified = false;
+        localVaultRevision = 1;
+        localExportFingerprint = null;
+        localExportData = null;
+        password = passphrase;
         dirty = false;
         activeView = 'trip';
         render();
+        try {
+            persistLocalState();
+        } catch (error) {
+            showCacheError(error);
+        }
         $('saveStatus').textContent = 'Initial encrypted vault downloaded. Keep the plaintext seed local and use the encrypted vault for publishing.';
     } catch (error) {
         $('status').textContent = `Creation failed: ${error.message}`;
@@ -439,11 +566,23 @@ $('unlock').addEventListener('click', async () => {
     try {
         const passphrase = $('pass').value;
         const trip = validateTrip(await decrypt(vault, passphrase));
-        data = trip;
-        password = passphrase;
-        dirty = false;
-        activeView = 'trip';
-        render();
+        const fingerprint = vaultFingerprint || await fingerprintVault(vault);
+        const savedState = readLocalState();
+        if (savedState && savedState.vaultFingerprint === fingerprint) {
+            restoreLocalState(savedState);
+            password = passphrase;
+            dirty = false;
+            activeView = 'trip';
+            render();
+            $('cacheNotice').textContent = localModified
+                ? 'Showing locally saved changes. Decrypted trip details are stored unencrypted in this browser profile.'
+                : 'Decrypted trip details are stored unencrypted in this browser profile.';
+            $('cacheNotice').hidden = false;
+        } else {
+            if (savedState?.modified &&
+                !confirm('This vault differs from the locally saved version. Loading it will replace local changes. Continue?')) return;
+            activateDecryptedVault(vault, fingerprint, passphrase, trip);
+        }
     } catch (error) {
         $('status').textContent = `Unable to unlock this vault: ${error.message}`;
     }
@@ -455,6 +594,8 @@ $('file').addEventListener('change', async event => {
         const file = event.target.files[0];
         if (file) {
             vault = JSON.parse(await file.text());
+            vaultFingerprint = await fingerprintVault(vault);
+            localVaultRevision = getVaultRevision(vault);
             $('status').textContent = 'Encrypted vault imported. Unlock with your password.';
         }
     } catch (error) {
@@ -463,18 +604,102 @@ $('file').addEventListener('change', async event => {
     event.target.value = '';
 });
 
+$('saveLocal').addEventListener('click', () => {
+    let updatedData;
+    try {
+        updatedData = validateTrip(JSON.parse($('tripData').value));
+    } catch (error) {
+        $('saveStatus').textContent = `Local save failed: ${error.message}`;
+        return;
+    }
+
+    data = updatedData;
+    localModified = JSON.stringify(data) !== JSON.stringify(originalData);
+    try {
+        persistLocalState();
+    } catch (error) {
+        render();
+        $('saveStatus').textContent = `Local save failed: ${error.message}`;
+        return;
+    }
+    dirty = false;
+    render();
+    $('saveStatus').textContent = localModified
+        ? 'Changes saved locally on this device.'
+        : 'Local data now matches the original vault.';
+});
+
 $('save').addEventListener('click', async () => {
     try {
         const updatedData = validateTrip(JSON.parse($('tripData').value));
-        const encryptedVault = await encrypt(updatedData, password);
-        download(encryptedVault);
+        const encryptionPassword = password || $('exportPassword').value;
+        if (!encryptionPassword) throw Error('Enter the vault password to encrypt this download.');
+        const revision = Math.max(getVaultRevision(vault), localVaultRevision) + 1;
+        const encryptedVault = await encrypt(updatedData, encryptionPassword, revision);
+        localExportFingerprint = await fingerprintVault(encryptedVault);
+        localExportData = structuredClone(updatedData);
         data = updatedData;
-        vault = encryptedVault;
-        dirty = false;
+        localModified = JSON.stringify(data) !== JSON.stringify(originalData);
+        localVaultRevision = revision;
+        password = encryptionPassword;
+        let localSaveSucceeded = true;
+        try {
+            persistLocalState();
+        } catch (error) {
+            localSaveSucceeded = false;
+            showCacheError(error);
+        }
+        download(encryptedVault);
+        dirty = !localSaveSucceeded;
         render();
-        $('saveStatus').textContent = 'Encrypted vault.json downloaded. Replace the repository copy; never publish the plaintext seed.';
+        $('saveStatus').textContent = localSaveSucceeded
+            ? `Encrypted vault revision ${revision} downloaded. Replace the repository copy; never publish the plaintext seed.`
+            : `Encrypted vault revision ${revision} downloaded, but local storage failed. ${$('cacheNotice').textContent}`;
     } catch (error) {
         $('saveStatus').textContent = `Save failed: ${error.message}`;
+    }
+});
+
+$('resetLocal').addEventListener('click', () => {
+    if (!originalData || !localModified || !confirm('Discard local changes and restore the original vault data?')) return;
+    data = structuredClone(originalData);
+    localModified = false;
+    localVaultRevision = getVaultRevision(vault);
+    localExportFingerprint = null;
+    localExportData = null;
+    dirty = false;
+    $('tripData').value = JSON.stringify(data, null, 2);
+    let localSaveSucceeded = true;
+    try {
+        persistLocalState();
+    } catch (error) {
+        localSaveSucceeded = false;
+        showCacheError(error);
+    }
+    render();
+    $('saveStatus').textContent = localSaveSucceeded
+        ? 'Local changes were reset to the original vault data.'
+        : 'Changes were reset in this session but could not be saved to browser storage.';
+});
+
+$('showUpdateForm').addEventListener('click', () => {
+    $('updatePasswordForm').hidden = false;
+    $('updatePassword').focus();
+});
+
+$('applyVaultUpdate').addEventListener('click', async () => {
+    if (!pendingVault || !pendingVaultFingerprint) return;
+    if ((localModified || dirty) &&
+        !confirm('Loading the newer vault will replace locally modified data. Continue?')) return;
+    try {
+        await applyDecryptedVault(pendingVault, pendingVaultFingerprint, $('updatePassword').value);
+        pendingVault = null;
+        pendingVaultFingerprint = null;
+        $('updateNotice').hidden = true;
+        $('updatePassword').value = '';
+        $('saveStatus').textContent = `Loaded vault revision ${getVaultRevision(vault)}.`;
+    } catch (error) {
+        $('updateMessage').textContent = `Unable to load newer vault: ${error.message}`;
     }
 });
 
@@ -512,21 +737,98 @@ window.addEventListener('beforeunload', event => {
 });
 window.addEventListener('pagehide', () => {
     data = null;
+    originalData = null;
+    localExportData = null;
     password = null;
 });
 
-(async () => {
+let checkingVault = false;
+async function checkForVaultUpdate() {
+    if (checkingVault) return;
+    checkingVault = true;
     try {
         const response = await fetch('./vault.json', { cache: 'no-store' });
         if (response.ok) {
-            vault = await response.json();
-            $('status').textContent = 'Encrypted vault found. Enter password.';
-        } else {
+            const latestVault = await response.json();
+            if (!isRecord(latestVault)) throw Error('Invalid vault file.');
+            const latestFingerprint = await fingerprintVault(latestVault);
+
+            if (!vault) {
+                vault = latestVault;
+                vaultFingerprint = latestFingerprint;
+                localVaultRevision = getVaultRevision(latestVault);
+                $('status').textContent = 'Encrypted vault found. Enter password.';
+            } else if (latestFingerprint === vaultFingerprint) {
+                pendingVault = null;
+                pendingVaultFingerprint = null;
+                $('updateNotice').hidden = true;
+            } else if (latestFingerprint === localExportFingerprint && localExportData) {
+                vault = latestVault;
+                vaultFingerprint = latestFingerprint;
+                originalData = structuredClone(localExportData);
+                localModified = JSON.stringify(data) !== JSON.stringify(originalData);
+                localVaultRevision = getVaultRevision(latestVault);
+                localExportFingerprint = null;
+                localExportData = null;
+                let localSaveSucceeded = true;
+                try {
+                    persistLocalState();
+                } catch (error) {
+                    localSaveSucceeded = false;
+                    showCacheError(error);
+                }
+                $('updateNotice').hidden = true;
+                if (localSaveSucceeded) {
+                    $('cacheNotice').textContent = localModified
+                        ? 'Published vault updated. Your newer local changes are preserved. Decrypted data remains unencrypted in this browser profile.'
+                        : 'Published vault updated and saved unencrypted on this device.';
+                    $('cacheNotice').hidden = false;
+                }
+            } else if (getVaultRevision(latestVault) >= getVaultRevision(vault)) {
+                showVaultUpdate(latestVault, latestFingerprint);
+            } else if (data) {
+                $('cacheNotice').textContent = `Using local vault revision ${getVaultRevision(vault)}; the published revision ${getVaultRevision(latestVault)} is older.`;
+                $('cacheNotice').hidden = false;
+            }
+        } else if (!data) {
             $('status').textContent = 'No vault yet. Create one locally or import an encrypted vault.';
         }
-    } catch {
-        $('status').textContent = 'Offline or vault unavailable. Import an encrypted vault.';
+    } catch (error) {
+        if (data) {
+            $('cacheNotice').textContent = `Using saved local itinerary; latest vault check failed: ${error.message}`;
+            $('cacheNotice').hidden = false;
+        } else {
+            $('status').textContent = `Offline or vault unavailable: ${error.message}`;
+        }
+    } finally {
+        checkingVault = false;
     }
+}
+
+(async () => {
+    try {
+        const savedState = readLocalState();
+        if (savedState) {
+            restoreLocalState(savedState);
+            activeView = 'trip';
+            render();
+            $('cacheNotice').textContent = localModified
+                ? 'Showing locally saved changes. Decrypted trip details are stored unencrypted in this browser profile.'
+                : 'Decrypted trip details are stored unencrypted in this browser profile.';
+            $('cacheNotice').hidden = false;
+        }
+    } catch (error) {
+        $('status').textContent = `Saved local itinerary could not be loaded: ${error.message}`;
+        $('cacheNotice').textContent = `Saved local itinerary could not be loaded: ${error.message}`;
+        $('cacheNotice').hidden = false;
+    }
+
+    await checkForVaultUpdate();
 })();
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForVaultUpdate();
+});
+window.addEventListener('online', checkForVaultUpdate);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

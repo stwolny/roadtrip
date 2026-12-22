@@ -43,6 +43,17 @@
         </section>
         <section id="content" hidden>
             <section class="day-carousel" aria-label="Daily trip planner">
+                <p id="cacheNotice" class="hint cache-notice" role="status" hidden></p>
+                <aside id="updateNotice" class="update-notice" aria-live="polite" hidden>
+                    <p id="updateMessage"></p>
+                    <button id="showUpdateForm" class="subtle" type="button">Load newer vault</button>
+                    <div id="updatePasswordForm" hidden>
+                        <label for="updatePassword">Password for the newer vault
+                            <input id="updatePassword" type="password" autocomplete="off">
+                        </label>
+                        <button id="applyVaultUpdate" type="button">Use newer vault</button>
+                    </div>
+                </aside>
                 <nav id="dayPicker" class="day-picker" role="tablist" aria-label="Choose a trip day"></nav>
                 <article id="dayPanel" class="day-panel" role="tabpanel" tabindex="0">
                     <div class="day-heading">
@@ -81,9 +92,16 @@
                     <h2 id="editorTitle">Edit trip data</h2>
                 </div>
             </div>
-            <p class="hint">Edit the complete trip object as JSON to preserve every field in the seed format. Saving
-                encrypts the data and downloads vault.json.</p>
-            <div class="actions"><button id="save">Validate, encrypt & download</button></div>
+            <p class="hint">Edit the complete trip object as JSON. Save changes on this device, reset to the original
+                vault data, or encrypt and download a new version of vault.json.</p>
+            <div class="actions">
+                <button id="saveLocal" type="button">Save on this device</button>
+                <button id="save" type="button">Encrypt & download vault</button>
+                <button id="resetLocal" class="subtle" type="button" hidden>Reset to original</button>
+            </div>
+            <label id="exportPasswordField" for="exportPassword" hidden>Vault password for encryption
+                <input id="exportPassword" type="password" autocomplete="off">
+            </label>
             <p id="saveStatus" role="status"></p>
             <label for="tripData">Complete trip data (JSON)</label>
             <textarea id="tripData" class="json-editor" spellcheck="false"

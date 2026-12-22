@@ -41,6 +41,8 @@ jobs:
           }
           if not isinstance(vault, dict) or any(vault.get(key) != value for key, value in required.items()):
               raise SystemExit("vault.json is not a supported encrypted vault")
+          if type(vault.get("revision")) is not int or vault["revision"] < 1:
+              raise SystemExit("vault.json is missing a valid content revision")
           if any(not isinstance(vault.get(key), str) or not vault[key] for key in ("salt", "iv", "ciphertext")):
               raise SystemExit("vault.json is missing encrypted vault data")
           PY

@@ -16,6 +16,10 @@
     box-sizing: border-box;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 html {
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -389,6 +393,25 @@ main {
 .hint {
     color: var(--muted);
     font-size: .84rem;
+}
+
+.cache-notice {
+    margin: 0 0 10px;
+    padding: 8px 12px;
+    background: var(--accent-soft);
+    border-radius: 8px;
+}
+
+.update-notice {
+    margin: 0 0 12px;
+    padding: 12px 14px;
+    background: var(--accent-soft);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+.update-notice p {
+    margin: 0 0 8px;
 }
 
 .actions {
