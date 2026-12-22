@@ -1,6 +1,7 @@
 private/
 *.plaintext.json
 seed.js
+*.vault.json
 espana.html
 .env
 .DS_Store
