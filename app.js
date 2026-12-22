@@ -112,6 +112,21 @@ function displayDate(value) {
         .format(new Date(year, month - 1, day));
 }
 
+function headerDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(value)) return '';
+    const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+    const monthName = new Intl.DateTimeFormat('en', { month: 'long' })
+        .format(new Date(year, month - 1, day));
+    return `${day} ${monthName} ${year}`;
+}
+
+function shortDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(value)) return '';
+    const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+    return new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+        .format(new Date(day, month - 1, year));
+}
+
 const cardFields = {
     booking: [
         ['status', 'Status'],
@@ -222,15 +237,6 @@ function renderDay(index) {
     });
     if (tabs[activeDayIndex]) tabs[activeDayIndex].scrollIntoView({ block: 'nearest', inline: 'center' });
 
-    const hasMultipleDays = data.itinerary.length > 1;
-    $('dayNavigation').hidden = !hasMultipleDays;
-    $('previousDay').hidden = !day || activeDayIndex === 0;
-    $('nextDay').hidden = !day || activeDayIndex === data.itinerary.length - 1;
-    $('previousDay').disabled = !day || activeDayIndex === 0;
-    $('nextDay').disabled = !day || activeDayIndex === data.itinerary.length - 1;
-    $('dayPosition').hidden = !day || !hasMultipleDays;
-    $('dayPosition').textContent = day ? `Day ${activeDayIndex + 1} of ${data.itinerary.length}` : 'No days';
-
     if (!day) {
         $('dayDate').textContent = '';
         $('dayRoute').textContent = 'No itinerary days';
@@ -312,7 +318,7 @@ function renderDay(index) {
 function renderDayPicker() {
     const picker = $('dayPicker');
     picker.replaceChildren();
-    picker.hidden = data.itinerary.length < 2;
+    picker.hidden = data.itinerary.length === 0;
     data.itinerary.forEach((day, index) => {
         const tab = document.createElement('button');
         tab.type = 'button';
@@ -326,7 +332,7 @@ function renderDayPicker() {
         dayNumber.textContent = `DAY ${index + 1}`;
         const date = document.createElement('span');
         date.className = 'day-tab-date';
-        date.textContent = displayDate(day.date) || 'Date not set';
+        date.textContent = shortDate(day.date) || 'Date not set';
         tab.append(dayNumber, date);
         tab.addEventListener('click', () => renderDay(index));
         tab.addEventListener('keydown', event => {
@@ -357,9 +363,9 @@ function setView(view) {
 
 function render() {
     validateTrip(data);
-    $('tripTitle').textContent = data.title || 'Daily itinerary';
-    $('tripPeriod').textContent = [displayDate(data.start), displayDate(data.flightDeparture || data.end)]
-        .filter(Boolean).join(' – ');
+    const period = [headerDate(data.start), headerDate(data.flightDeparture || data.end)]
+        .filter(Boolean).join(' - ');
+    $('tripTitle').textContent = period || data.title || 'Daily itinerary';
     renderDayPicker();
     $('tripData').value = JSON.stringify(data, null, 2);
     setView(activeView);
@@ -479,8 +485,6 @@ $('openEditor').addEventListener('click', () => {
     $('tripData').focus();
 });
 $('backToTrip').addEventListener('click', returnToTrip);
-$('previousDay').addEventListener('click', () => renderDay(Math.max(activeDayIndex - 1, 0)));
-$('nextDay').addEventListener('click', () => renderDay(Math.min(activeDayIndex + 1, data.itinerary.length - 1)));
 let swipeOrigin = null;
 $('dayPanel').addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || event.target.closest('a, button, input, textarea')) return;

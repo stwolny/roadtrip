@@ -16,12 +16,17 @@
         <div class="wrap">
             <div class="header-title">
                 <h1 id="tripTitle">Road trip</h1>
-                <p id="tripPeriod"></p>
             </div>
             <div class="header-actions">
-                <button id="openEditor" class="subtle" hidden>Edit data</button>
-                <button id="backToTrip" class="subtle" hidden>← Itinerary</button>
-                <button id="lock" class="subtle header-lock" hidden>Lock</button>
+                <button id="openEditor" class="subtle icon-button" type="button" aria-label="Edit data" title="Edit data" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
+                </button>
+                <button id="backToTrip" class="subtle icon-button" type="button" aria-label="Back to itinerary" title="Back to itinerary" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path><path d="M20 12H9"></path></svg>
+                </button>
+                <button id="lock" class="subtle icon-button header-lock" type="button" aria-label="Lock itinerary" title="Lock itinerary" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                </button>
             </div>
         </div>
     </header>
@@ -38,11 +43,6 @@
         </section>
         <section id="content" hidden>
             <section class="day-carousel" aria-label="Daily trip planner">
-                <div id="dayNavigation" class="day-navigation">
-                    <button id="previousDay" class="subtle" aria-label="Previous day">← Previous</button>
-                    <p id="dayPosition" aria-live="polite"></p>
-                    <button id="nextDay" class="subtle" aria-label="Next day">Next →</button>
-                </div>
                 <nav id="dayPicker" class="day-picker" role="tablist" aria-label="Choose a trip day"></nav>
                 <article id="dayPanel" class="day-panel" role="tabpanel" tabindex="0">
                     <div class="day-heading">
