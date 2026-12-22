@@ -1,6 +1,8 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
+const localSeedCreation = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+$('create').hidden = !localSeedCreation;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const ITER = 600000;

@@ -1,0 +1,60 @@
+name: Deploy PWA to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate vault and assemble site
+        run: |
+          test -f vault.json
+          python - <<'PY'
+          import json
+
+          with open("vault.json", encoding="utf-8") as vault_file:
+              vault = json.load(vault_file)
+
+          required = {
+              "version": 1,
+              "kdf": "PBKDF2-SHA256",
+              "iterations": 600000,
+              "cipher": "AES-256-GCM",
+          }
+          if not isinstance(vault, dict) or any(vault.get(key) != value for key, value in required.items()):
+              raise SystemExit("vault.json is not a supported encrypted vault")
+          if any(not isinstance(vault.get(key), str) or not vault[key] for key in ("salt", "iv", "ciphertext")):
+              raise SystemExit("vault.json is missing encrypted vault data")
+          PY
+          mkdir -p _site
+          cp index.html style.css app.js sw.js manifest.webmanifest vault.json _site/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

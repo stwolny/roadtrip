@@ -11,14 +11,24 @@ Mobile-first, light/dark-theme encrypted itinerary PWA. The app reads and stores
 5. Commit and push the PWA files and encrypted `vault.json`, but not `seed.js`:
 
 ```sh
-git add index.html style.css app.js sw.js manifest.webmanifest README.md .gitignore vault.json
-git commit -m "Update itinerary and encrypted vault"
+git add index.html style.css app.js sw.js manifest.webmanifest README.md .gitignore .github/workflows/deploy-pages.yml vault.json
+git commit -m "Deploy itinerary to GitHub Pages"
 git push origin main
 ```
 
 If `seed.js` was already tracked by Git, `.gitignore` alone will not stop it from being committed. Remove it from the Git index while keeping the local file with `git rm --cached seed.js`, then verify it is absent from the commit. If plaintext booking information was previously pushed, removing the file from the latest commit is not enough; treat those credentials as exposed and take appropriate steps to replace them.
 
 GitHub Pages is public. The published app can unlock the encrypted `vault.json`; it does not need the plaintext `seed.js`. Creating a fresh vault requires the local seed, so do that on your computer before publishing.
+
+## Publish on GitHub Pages
+
+The workflow in `.github/workflows/deploy-pages.yml` deploys the PWA on pushes to `main`. Before the first deployment:
+
+1. Create `vault.json` locally using the steps above. The workflow stops if the encrypted vault is missing or has an unsupported format.
+2. In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. Commit and push the site files and encrypted `vault.json` to `main`. Follow the workflow under **Actions**; after it succeeds, the site is available at `https://stwolny.github.io/roadtripapp/`.
+
+The workflow publishes only `index.html`, `style.css`, `app.js`, `sw.js`, `manifest.webmanifest`, and `vault.json`. It never publishes `seed.js`. The **Create encrypted itinerary** button is available only on local loopback addresses; use the local app to create or replace the vault. On GitHub Pages, unlock the published vault or import another encrypted vault.
 
 ## Security and offline limitations
 
