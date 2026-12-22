@@ -1,0 +1,6 @@
+private/
+*.plaintext.json
+seed.js
+espana.html
+.env
+.DS_Store

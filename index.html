@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#f6f7f9">
+    <meta name="color-scheme" content="light dark">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="style.css">
+    <title>Road trip itinerary</title>
+</head>
+
+<body>
+    <header>
+        <div class="wrap">
+            <div class="header-title">
+                <h1 id="tripTitle">Road trip</h1>
+                <p id="tripPeriod"></p>
+            </div>
+            <div class="header-actions">
+                <button id="openEditor" class="subtle" hidden>Edit data</button>
+                <button id="backToTrip" class="subtle" hidden>← Itinerary</button>
+                <button id="lock" class="subtle header-lock" hidden>Lock</button>
+            </div>
+        </div>
+    </header>
+    <main class="wrap">
+        <section id="gate" class="panel">
+            <h2>Unlock itinerary</h2>
+            <p id="status" role="status">Checking for encrypted data…</p><label>Password<input id="pass" type="password"
+                    autocomplete="off"></label>
+            <div class="actions"><button id="unlock">Unlock</button><button id="create">Create encrypted
+                    itinerary</button><button id="import">Import vault</button><input id="file" type="file"
+                    accept="application/json,.json" hidden></div>
+            <p class="hint">All itinerary and booking details are encrypted in vault.json. Use a unique password of at
+                least 16 characters.</p>
+        </section>
+        <section id="content" hidden>
+            <section class="day-carousel" aria-label="Daily trip planner">
+                <div id="dayNavigation" class="day-navigation">
+                    <button id="previousDay" class="subtle" aria-label="Previous day">← Previous</button>
+                    <p id="dayPosition" aria-live="polite"></p>
+                    <button id="nextDay" class="subtle" aria-label="Next day">Next →</button>
+                </div>
+                <nav id="dayPicker" class="day-picker" role="tablist" aria-label="Choose a trip day"></nav>
+                <article id="dayPanel" class="day-panel" role="tabpanel" tabindex="0">
+                    <div class="day-heading">
+                        <div>
+                            <p id="dayDate" class="eyebrow"></p>
+                            <h2 id="dayRoute">Daily itinerary</h2>
+                        </div>
+                    </div>
+                    <div id="daySummary" class="travel-strip"></div>
+                    <div class="day-grid">
+                        <section class="day-section itinerary-section">
+                            <h3>Itinerary</h3>
+                            <ol id="dayStops" class="stop-list"></ol>
+                        </section>
+                        <div class="day-side">
+                            <section class="day-section">
+                                <h3>Stay tonight</h3>
+                                <div id="dayBookings" class="day-card-list"></div>
+                            </section>
+                            <section class="day-section">
+                                <h3>Attractions</h3>
+                                <div id="dayAttractions" class="day-card-list"></div>
+                            </section>
+                            <section class="day-section">
+                                <h3>Events</h3>
+                                <div id="dayEvents" class="day-card-list"></div>
+                            </section>
+                        </div>
+                    </div>
+                </article>
+            </section>
+        </section>
+        <section id="editorView" class="editor-screen" aria-labelledby="editorTitle" hidden>
+            <div class="section-head">
+                <div><span class="eyebrow">LOCAL EDITING</span>
+                    <h2 id="editorTitle">Edit trip data</h2>
+                </div>
+            </div>
+            <p class="hint">Edit the complete trip object as JSON to preserve every field in the seed format. Saving
+                encrypts the data and downloads vault.json.</p>
+            <div class="actions"><button id="save">Validate, encrypt & download</button></div>
+            <p id="saveStatus" role="status"></p>
+            <label for="tripData">Complete trip data (JSON)</label>
+            <textarea id="tripData" class="json-editor" spellcheck="false"
+                aria-label="Complete trip data in JSON format"></textarea>
+        </section>
+    </main>
+    <script type="module" src="app.js"></script>
+</body>
+
+</html>
